@@ -109,33 +109,78 @@
         </section>
 
         <section class="preview-section" aria-label="VFX Preview Panel">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Realtime WebGL Lookdev</p>
-              <h2>VFX Preview Panel / VFX 预览面板</h2>
-              <p>Use the current generated palette on common VFX roles: core energy, additive glow, rim light, volumetric smoke, sparks, and contact color.</p>
-            </div>
-            <div class="preview-status">
-              <span>Renderer</span>
-              <strong id="rendererStatus">WebGL</strong>
-            </div>
-          </div>
-          <div class="preview-grid">
-            <div class="vfx-canvas-shell">
-              <canvas id="vfxPreview" width="1120" height="560" aria-label="Realtime WebGL VFX preview"></canvas>
-              <div class="preview-overlay">
-                <span>Core</span>
-                <span>Glow</span>
-                <span>Rim</span>
-                <span>Smoke</span>
-                <span>Sparks</span>
+          <details class="preview-foldout" open>
+            <summary class="preview-summary">
+              <div>
+                <p class="eyebrow">Realtime Canvas Lookdev</p>
+                <h2>VFX Preview Panel / VFX 预览面板</h2>
+                <p>Preview the current palette on common VFX elements with role mapping, environment backgrounds, and quick readability feedback.</p>
+              </div>
+              <div class="preview-status">
+                <span>Renderer</span>
+                <strong id="rendererStatus">Canvas 2D</strong>
+              </div>
+            </summary>
+
+            <div class="preview-content">
+              <div class="preview-controls" aria-label="VFX preview controls">
+                <label>
+                  <span>Preview Type</span>
+                  <select id="previewType">
+                    <option value="orb">Glow Orb</option>
+                    <option value="smoke">Smoke Puff</option>
+                    <option value="sparks">Sparks Burst</option>
+                    <option value="beam">Trail / Beam</option>
+                    <option value="explosion">Explosion</option>
+                    <option value="ring">Magic Ring / Shockwave</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Intensity</span>
+                  <input id="previewIntensity" type="range" min="20" max="140" value="92">
+                </label>
+                <label>
+                  <span>Smoke Amount</span>
+                  <input id="previewSmoke" type="range" min="0" max="100" value="45">
+                </label>
+                <label>
+                  <span>Spark Amount</span>
+                  <input id="previewSparks" type="range" min="0" max="100" value="58">
+                </label>
+                <label>
+                  <span>Background</span>
+                  <select id="previewBackground">
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                    <option value="sand">Desert/Sand</option>
+                    <option value="forest">Forest/Green</option>
+                    <option value="snow">Snow</option>
+                    <option value="night">Blue Night</option>
+                    <option value="fog">Foggy Gray</option>
+                  </select>
+                </label>
+                <label class="toggle-control">
+                  <input id="previewGray" type="checkbox">
+                  <span>Show grayscale preview</span>
+                </label>
+                <label class="toggle-control">
+                  <input id="previewClamp" type="checkbox">
+                  <span>Show bloom-safe preview</span>
+                </label>
+              </div>
+
+              <div class="preview-grid">
+                <div class="vfx-canvas-shell">
+                  <canvas id="vfxPreview" width="1120" height="560" aria-label="Realtime Canvas VFX preview"></canvas>
+                  <div class="readability-hint" id="readabilityHint">Strong value contrast</div>
+                </div>
+                <aside class="role-panel">
+                  <h3>VFX Role Mapping</h3>
+                  <div id="roleList" class="role-list"></div>
+                </aside>
               </div>
             </div>
-            <aside class="role-panel">
-              <h3>Palette Role Mapping</h3>
-              <div id="roleList" class="role-list"></div>
-            </aside>
-          </div>
+          </details>
         </section>
 
         <section class="method-board" aria-label="Scheme method presets">

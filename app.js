@@ -384,210 +384,113 @@ document.querySelectorAll(".readouts button").forEach(button => {
 });
 
 const previewState = {
-  gl: null,
-  program: null,
-  buffer: null,
-  uniforms: {},
-  roles: null,
-  started: false
+  ctx: null,
+  roles: [],
+  started: false,
+  time: 0
 };
 
-function rgb01(rgb) {
-  return rgb.map(v => v / 255);
-}
+const previewBackgrounds = {
+  dark: { name: "Dark", top: [7, 8, 12], bottom: [22, 24, 30], sample: [15, 16, 21] },
+  light: { name: "Light", top: [238, 238, 232], bottom: [205, 209, 204], sample: [224, 225, 220] },
+  sand: { name: "Desert/Sand", top: [174, 143, 92], bottom: [95, 75, 48], sample: [134, 109, 70] },
+  forest: { name: "Forest/Green", top: [35, 67, 47], bottom: [12, 25, 21], sample: [24, 46, 34] },
+  snow: { name: "Snow", top: [246, 250, 252], bottom: [190, 207, 216], sample: [226, 236, 240] },
+  night: { name: "Blue Night", top: [10, 22, 48], bottom: [4, 8, 19], sample: [8, 15, 34] },
+  fog: { name: "Foggy Gray", top: [126, 134, 138], bottom: [61, 67, 72], sample: [94, 101, 105] }
+};
+
+const previewControls = {
+  type: document.querySelector("#previewType"),
+  intensity: document.querySelector("#previewIntensity"),
+  smoke: document.querySelector("#previewSmoke"),
+  sparks: document.querySelector("#previewSparks"),
+  background: document.querySelector("#previewBackground"),
+  gray: document.querySelector("#previewGray"),
+  clamp: document.querySelector("#previewClamp"),
+  hint: document.querySelector("#readabilityHint")
+};
 
 function mixRgb(a, b, t) {
   return a.map((v, i) => Math.round(v + (b[i] - v) * t));
 }
 
+function adjustHslColor(rgb, satDelta, lightDelta) {
+  const [h, s, l] = rgbToHsl(...rgb);
+  return hslToRgb(h, clamp(s + satDelta, 0, 100), clamp(l + lightDelta, 0, 100));
+}
+
+function rgba(rgb, alpha = 1) {
+  const base = previewControls.gray?.checked ? toGray(rgb) : rgb;
+  const color = previewControls.clamp?.checked ? clampPreviewRgb(base) : base;
+  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`;
+}
+
+function clampPreviewRgb(rgb) {
+  return rgb.map(v => Math.min(235, v));
+}
+
+function toGray(rgb) {
+  const y = Math.round(rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722);
+  return [y, y, y];
+}
+
+function previewRgb(rgb) {
+  const base = previewControls.gray?.checked ? toGray(rgb) : rgb;
+  return previewControls.clamp?.checked ? clampPreviewRgb(base) : base;
+}
+
+function relativeLuminance(rgb) {
+  const values = rgb.map(v => {
+    const c = v / 255;
+    return c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4);
+  });
+  return values[0] * .2126 + values[1] * .7152 + values[2] * .0722;
+}
+
+function luminanceContrast(a, b) {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  return (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05);
+}
+
+function roleFromRgb(id, name, note, rgb) {
+  return { id, name, note, rgb, hex: rgbToHex(...rgb) };
+}
+
 function previewRoles() {
   const colors = palette();
-  const key = colors[0] || { rgb: hslToRgb(state.hue, state.sat, state.light), hex: rgbToHex(...hslToRgb(state.hue, state.sat, state.light)) };
-  const edge = colors[1] || key;
-  const accent = colors[2] || edge;
-  const smokeSource = colors[colors.length - 1] || key;
-  const coreRgb = mixRgb(key.rgb, [255, 255, 255], .28);
-  const smokeRgb = mixRgb(smokeSource.rgb, [68, 72, 82], .64);
+  const key = colors[0] || { rgb: hslToRgb(state.hue, state.sat, state.light) };
+  const second = colors[1] || { rgb: adjustHslColor(key.rgb, 8, -8) };
+  const third = colors[2] || { rgb: hslToRgb(mod(state.hue + 42), clamp(state.sat + 8, 0, 100), clamp(state.light + 4, 0, 100)) };
+  const contrast = colors.find(color => Math.abs(mod(color.hue - state.hue + 180) - 180) > 100) || second;
+  const shadow = colors[colors.length - 1] || second;
+  const core = adjustHslColor(key.rgb, 4, 10);
+  const glow = adjustHslColor(key.rgb, 14, 18);
+  const accent = third.rgb;
+  const rim = contrast.rgb;
+  const smoke = mixRgb(adjustHslColor(shadow.rgb, -42, -28), [64, 68, 72], .48);
+  const flash = mixRgb(adjustHslColor(accent, 8, 24), [255, 255, 255], .72);
   return [
-    { id: "core", name: "Core Energy", note: "bright inner emission", rgb: coreRgb, hex: rgbToHex(...coreRgb) },
-    { id: "glow", name: "Additive Glow", note: "soft bloom body", rgb: key.rgb, hex: key.hex },
-    { id: "rim", name: "Rim Light", note: "edge contrast", rgb: edge.rgb, hex: edge.hex },
-    { id: "smoke", name: "Volume Smoke", note: "desaturated fade", rgb: smokeRgb, hex: rgbToHex(...smokeRgb) },
-    { id: "spark", name: "Sparks", note: "fast accent hits", rgb: accent.rgb, hex: accent.hex || rgbToHex(...accent.rgb) },
-    { id: "contact", name: "Contact Color", note: "ground response", rgb: mixRgb(edge.rgb, [255, 255, 255], .12), hex: rgbToHex(...mixRgb(edge.rgb, [255, 255, 255], .12)) }
+    roleFromRgb("core", "Core Color", "selected/key color or brightest body", core),
+    roleFromRgb("glow", "Glow Color", "brighter saturated core", glow),
+    roleFromRgb("accent", "Accent Color", "secondary palette color", accent),
+    roleFromRgb("rim", "Edge/Rim Color", "contrasting palette color", rim),
+    roleFromRgb("smoke", "Smoke/Residue Color", "dark low-saturation residue", smoke),
+    roleFromRgb("flash", "Flash Color", "near-white core/accent hit", flash)
   ];
 }
 
-function compileShader(gl, type, source) {
-  const shader = gl.createShader(type);
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(gl.getShaderInfoLog(shader));
-  }
-  return shader;
+function roleMap() {
+  return Object.fromEntries(previewState.roles.map(role => [role.id, role.rgb]));
 }
 
-function createPreviewProgram(gl) {
-  const vertex = `
-    attribute vec2 a_position;
-    varying vec2 v_uv;
-    void main() {
-      v_uv = a_position * 0.5 + 0.5;
-      gl_Position = vec4(a_position, 0.0, 1.0);
-    }
-  `;
-  const fragment = `
-    precision highp float;
-    varying vec2 v_uv;
-    uniform vec2 u_resolution;
-    uniform float u_time;
-    uniform vec3 u_core;
-    uniform vec3 u_glow;
-    uniform vec3 u_rim;
-    uniform vec3 u_smoke;
-    uniform vec3 u_spark;
-    uniform vec3 u_contact;
-
-    float hash(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-    }
-
-    float sphereHit(vec3 ro, vec3 rd, vec3 center, float radius) {
-      vec3 oc = ro - center;
-      float b = dot(oc, rd);
-      float c = dot(oc, oc) - radius * radius;
-      float h = b * b - c;
-      if (h < 0.0) return -1.0;
-      return -b - sqrt(h);
-    }
-
-    float ring(vec2 uv, float radius, float width) {
-      return 1.0 - smoothstep(width, width + 0.015, abs(length(uv) - radius));
-    }
-
-    float beam(vec2 uv, float x, float width) {
-      return exp(-abs(uv.x - x) / width) * smoothstep(-0.75, 0.18, uv.y) * (1.0 - smoothstep(0.15, 0.78, uv.y));
-    }
-
-    void main() {
-      vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / min(u_resolution.x, u_resolution.y);
-      vec2 suv = uv;
-      suv.x += sin(u_time * 0.22) * 0.04;
-      vec3 ro = vec3(0.0, 0.04, 3.1);
-      vec3 rd = normalize(vec3(suv * vec2(1.0, 0.86), -1.75));
-      vec3 color = vec3(0.012, 0.014, 0.02);
-
-      float floorLine = smoothstep(0.022, 0.0, abs(uv.y + 0.56));
-      float floorFade = smoothstep(1.28, 0.1, length(vec2(uv.x * 0.85, uv.y + 0.56)));
-      color += u_contact * floorLine * floorFade * 0.55;
-
-      float t = sphereHit(ro, rd, vec3(0.0, 0.0, 0.0), 0.72);
-      if (t > 0.0) {
-        vec3 p = ro + rd * t;
-        vec3 n = normalize(p);
-        float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.4);
-        float bands = 0.5 + 0.5 * sin((atan(n.z, n.x) + u_time * 0.85) * 7.0 + n.y * 9.0);
-        float pulse = 0.72 + 0.28 * sin(u_time * 2.2);
-        color += u_glow * (0.35 + bands * 0.22) * pulse;
-        color += u_core * pow(max(n.y * 0.5 + 0.5, 0.0), 2.2) * 0.85;
-        color += u_rim * fresnel * 1.85;
-      }
-
-      float halo = exp(-length(uv) * 2.6) * (0.54 + 0.46 * sin(u_time * 1.7));
-      color += u_glow * halo * 0.72;
-      color += u_rim * ring(vec2(uv.x * 0.92, uv.y + 0.03), 0.82 + sin(u_time * 0.65) * 0.03, 0.018) * 0.95;
-      color += u_core * beam(uv, sin(u_time * 0.6) * 0.07, 0.035) * 0.46;
-
-      float smoke = 0.0;
-      for (int i = 0; i < 5; i++) {
-        float fi = float(i);
-        vec2 center = vec2(sin(fi * 2.1 + u_time * 0.18) * 0.34, -0.36 + fi * 0.09 + sin(u_time * 0.2 + fi) * 0.025);
-        float blob = exp(-dot(uv - center, uv - center) * (2.0 + fi * 0.25));
-        smoke += blob * 0.16;
-      }
-      color = mix(color, u_smoke, clamp(smoke, 0.0, 0.58));
-
-      for (int i = 0; i < 28; i++) {
-        float fi = float(i);
-        float seed = hash(vec2(fi, fi * 3.17));
-        float a = seed * 6.28318 + u_time * (0.35 + hash(vec2(fi, 1.0)) * 0.9);
-        float r = 0.62 + hash(vec2(fi, 2.0)) * 0.85;
-        vec2 pos = vec2(cos(a) * r, sin(a * 1.2) * r * 0.48 + 0.02);
-        float spark = exp(-dot(uv - pos, uv - pos) * 920.0);
-        color += u_spark * spark * (0.7 + seed);
-      }
-
-      float vignette = smoothstep(1.55, 0.18, length(uv));
-      color *= vignette;
-      color += pow(max(color - 0.28, 0.0), vec3(1.25)) * 0.5;
-      gl_FragColor = vec4(pow(color, vec3(0.82)), 1.0);
-    }
-  `;
-  const program = gl.createProgram();
-  gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, vertex));
-  gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, fragment));
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    throw new Error(gl.getProgramInfoLog(program));
-  }
-  return program;
+function seeded(i) {
+  const x = Math.sin(i * 91.7 + 17.31) * 10000;
+  return x - Math.floor(x);
 }
 
-function initVfxPreview() {
-  if (!els.preview) return;
-  const gl = els.preview.getContext("webgl", { antialias: true, alpha: false });
-  if (!gl) {
-    els.rendererStatus.textContent = "Unavailable";
-    els.preview.style.display = "none";
-    return;
-  }
-  try {
-    const program = createPreviewProgram(gl);
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-    previewState.gl = gl;
-    previewState.program = program;
-    previewState.buffer = buffer;
-    previewState.uniforms = {
-      position: gl.getAttribLocation(program, "a_position"),
-      resolution: gl.getUniformLocation(program, "u_resolution"),
-      time: gl.getUniformLocation(program, "u_time"),
-      core: gl.getUniformLocation(program, "u_core"),
-      glow: gl.getUniformLocation(program, "u_glow"),
-      rim: gl.getUniformLocation(program, "u_rim"),
-      smoke: gl.getUniformLocation(program, "u_smoke"),
-      spark: gl.getUniformLocation(program, "u_spark"),
-      contact: gl.getUniformLocation(program, "u_contact")
-    };
-    els.rendererStatus.textContent = "WebGL Live";
-    updateVfxPreviewRoles();
-    if (!previewState.started) {
-      previewState.started = true;
-      requestAnimationFrame(drawVfxPreview);
-    }
-  } catch (error) {
-    els.rendererStatus.textContent = "Shader Error";
-    console.error(error);
-  }
-}
-
-function updateVfxPreviewRoles() {
-  if (!els.roleList) return;
-  const roles = previewRoles();
-  previewState.roles = roles;
-  els.roleList.innerHTML = roles.map(role => `
-    <div class="role-item">
-      <div class="role-chip" style="background:${role.hex}; color:${role.hex}"></div>
-      <div><strong>${role.name}</strong><span>${role.hex} · ${role.note}</span></div>
-    </div>
-  `).join("");
-}
-
-function drawVfxPreview(time) {
-  const { gl, program, buffer, uniforms, roles } = previewState;
-  if (!gl || !program || !roles) return;
+function resizePreviewCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = els.preview.getBoundingClientRect();
   const width = Math.max(1, Math.floor(rect.width * dpr));
@@ -596,22 +499,213 @@ function drawVfxPreview(time) {
     els.preview.width = width;
     els.preview.height = height;
   }
-  gl.viewport(0, 0, width, height);
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.enableVertexAttribArray(uniforms.position);
-  gl.vertexAttribPointer(uniforms.position, 2, gl.FLOAT, false, 0, 0);
-  gl.uniform2f(uniforms.resolution, width, height);
-  gl.uniform1f(uniforms.time, time * 0.001);
-  const roleById = Object.fromEntries(roles.map(role => [role.id, role]));
-  gl.uniform3fv(uniforms.core, rgb01(roleById.core.rgb));
-  gl.uniform3fv(uniforms.glow, rgb01(roleById.glow.rgb));
-  gl.uniform3fv(uniforms.rim, rgb01(roleById.rim.rgb));
-  gl.uniform3fv(uniforms.smoke, rgb01(roleById.smoke.rgb));
-  gl.uniform3fv(uniforms.spark, rgb01(roleById.spark.rgb));
-  gl.uniform3fv(uniforms.contact, rgb01(roleById.contact.rgb));
-  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  const ctx = previewState.ctx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { width: rect.width, height: rect.height };
+}
+
+function drawBackground(ctx, width, height) {
+  const bg = previewBackgrounds[previewControls.background?.value || "dark"];
+  const gradient = ctx.createLinearGradient(0, 0, 0, height);
+  gradient.addColorStop(0, rgba(bg.top, 1));
+  gradient.addColorStop(1, rgba(bg.bottom, 1));
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = rgba(mixRgb(bg.sample, [255, 255, 255], .18), .12);
+  ctx.lineWidth = 1;
+  for (let x = 0; x < width; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x - width * .2, height);
+    ctx.stroke();
+  }
+}
+
+function radial(ctx, x, y, r, stops) {
+  const gradient = ctx.createRadialGradient(x, y, 0, x, y, r);
+  stops.forEach(([at, color, alpha]) => gradient.addColorStop(at, rgba(previewRgb(color), alpha)));
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawGlowOrb(ctx, width, height, roles, intensity) {
+  const cx = width * .5;
+  const cy = height * .48;
+  const size = Math.min(width, height);
+  radial(ctx, cx, cy, size * .45, [[0, roles.flash, .92], [.16, roles.core, .9], [.5, roles.glow, .38 * intensity], [1, roles.rim, .03]]);
+  radial(ctx, cx, cy, size * .18, [[0, roles.flash, 1], [.56, roles.core, .82], [1, roles.glow, .04]]);
+  ctx.strokeStyle = rgba(previewRgb(roles.rim), .34);
+  ctx.lineWidth = Math.max(2, size * .012);
+  ctx.beginPath();
+  ctx.arc(cx, cy, size * .24, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawSmokePuff(ctx, width, height, roles, smokeAmount, intensity) {
+  ctx.filter = `blur(${Math.max(8, width * .018)}px)`;
+  const count = Math.round(7 + smokeAmount * 10);
+  for (let i = 0; i < count; i++) {
+    const a = seeded(i) * Math.PI * 2;
+    const radius = Math.min(width, height) * (.12 + seeded(i + 8) * .14);
+    const x = width * (.5 + Math.cos(a) * (.08 + seeded(i + 2) * .22));
+    const y = height * (.54 + Math.sin(a) * (.04 + seeded(i + 3) * .16));
+    radial(ctx, x, y, radius, [[0, i % 3 ? roles.smoke : roles.accent, .22 * intensity], [1, roles.smoke, 0]]);
+  }
+  ctx.filter = "none";
+  radial(ctx, width * .5, height * .48, Math.min(width, height) * .2, [[0, roles.glow, .24], [1, roles.smoke, 0]]);
+}
+
+function drawSparksBurst(ctx, width, height, roles, sparkAmount, intensity) {
+  const cx = width * .5;
+  const cy = height * .5;
+  radial(ctx, cx, cy, Math.min(width, height) * .22, [[0, roles.flash, .9], [.35, roles.core, .48], [1, roles.glow, 0]]);
+  const count = Math.round(18 + sparkAmount * 70);
+  ctx.lineCap = "round";
+  for (let i = 0; i < count; i++) {
+    const a = seeded(i) * Math.PI * 2;
+    const len = Math.min(width, height) * (.18 + seeded(i + 1) * .36);
+    const inner = Math.min(width, height) * (.06 + seeded(i + 2) * .08);
+    const x1 = cx + Math.cos(a) * inner;
+    const y1 = cy + Math.sin(a) * inner;
+    const x2 = cx + Math.cos(a) * len;
+    const y2 = cy + Math.sin(a) * len;
+    const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
+    gradient.addColorStop(0, rgba(previewRgb(roles.flash), .95 * intensity));
+    gradient.addColorStop(1, rgba(previewRgb(i % 2 ? roles.accent : roles.rim), .05));
+    ctx.strokeStyle = gradient;
+    ctx.lineWidth = 1 + seeded(i + 5) * 3;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+}
+
+function drawBeam(ctx, width, height, roles, sparkAmount, intensity) {
+  const y = height * .5;
+  const x0 = width * .12;
+  const x1 = width * .88;
+  ctx.lineCap = "round";
+  [70, 38, 16].forEach((lineWidth, i) => {
+    ctx.strokeStyle = rgba(previewRgb([roles.glow, roles.core, roles.flash][i]), [.12, .3, .92][i] * intensity);
+    ctx.lineWidth = Math.max(2, lineWidth * Math.min(width, height) / 560);
+    ctx.beginPath();
+    ctx.moveTo(x0, y + height * .05);
+    ctx.bezierCurveTo(width * .34, y - height * .16, width * .62, y + height * .15, x1, y - height * .06);
+    ctx.stroke();
+  });
+  const count = Math.round(12 + sparkAmount * 35);
+  for (let i = 0; i < count; i++) {
+    const t = seeded(i);
+    const x = x0 + (x1 - x0) * t;
+    const yDot = y + Math.sin(t * Math.PI * 2) * height * .08 + (seeded(i + 4) - .5) * height * .14;
+    radial(ctx, x, yDot, 3 + seeded(i + 3) * 7, [[0, roles.flash, .8], [1, roles.accent, 0]]);
+  }
+}
+
+function drawExplosion(ctx, width, height, roles, smokeAmount, sparkAmount, intensity) {
+  const cx = width * .5;
+  const cy = height * .52;
+  drawSmokePuff(ctx, width, height, roles, smokeAmount * .8, intensity * .9);
+  radial(ctx, cx, cy, Math.min(width, height) * .36, [[0, roles.flash, .95], [.22, roles.core, .72], [.58, roles.glow, .3], [1, roles.smoke, 0]]);
+  drawSparksBurst(ctx, width, height, roles, sparkAmount * .75, intensity);
+  radial(ctx, cx, cy, Math.min(width, height) * .11, [[0, roles.flash, 1], [1, roles.core, 0]]);
+}
+
+function drawMagicRing(ctx, width, height, roles, sparkAmount, intensity) {
+  const cx = width * .5;
+  const cy = height * .5;
+  const r = Math.min(width, height) * .28;
+  radial(ctx, cx, cy, r * 1.55, [[0, roles.glow, .08], [.55, roles.core, .18], [1, roles.rim, 0]]);
+  ctx.lineCap = "round";
+  [18, 7, 2].forEach((lineWidth, i) => {
+    ctx.strokeStyle = rgba(previewRgb([roles.glow, roles.core, roles.flash][i]), [.2, .7, .95][i] * intensity);
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + i * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  const count = Math.round(10 + sparkAmount * 20);
+  for (let i = 0; i < count; i++) {
+    const a = i / count * Math.PI * 2;
+    const rr = r + (i % 2 ? 14 : -10);
+    const x = cx + Math.cos(a) * rr;
+    const y = cy + Math.sin(a) * rr;
+    radial(ctx, x, y, 5 + seeded(i) * 5, [[0, i % 2 ? roles.accent : roles.flash, .85], [1, roles.rim, 0]]);
+  }
+}
+
+function updateReadabilityHint(roles) {
+  if (!previewControls.hint) return;
+  const bg = previewBackgrounds[previewControls.background?.value || "dark"].sample;
+  const coreContrast = luminanceContrast(roles.core, bg);
+  const glowContrast = luminanceContrast(roles.glow, bg);
+  const accentContrast = luminanceContrast(roles.accent, bg);
+  const rimContrast = luminanceContrast(roles.rim, bg);
+  const maxContrast = Math.max(coreContrast, glowContrast, accentContrast, rimContrast);
+  let message = "Strong value contrast";
+  if (maxContrast < 1.75) message = "May lose readability on bright backgrounds";
+  else if (coreContrast < 2.1 && accentContrast >= 2.1) message = "Hue contrast is strong, but value contrast is low";
+  else if (rimContrast < 1.8) message = "Consider darkening the edge/rim color";
+  previewControls.hint.textContent = message;
+}
+
+function drawVfxPreview() {
+  if (!previewState.ctx || !els.preview) return;
+  previewState.time += .016;
+  const ctx = previewState.ctx;
+  const { width, height } = resizePreviewCanvas();
+  const roles = Object.fromEntries(previewState.roles.map(role => [role.id, previewRgb(role.rgb)]));
+  const intensity = Number(previewControls.intensity?.value || 92) / 100;
+  const smokeAmount = Number(previewControls.smoke?.value || 45) / 100;
+  const sparkAmount = Number(previewControls.sparks?.value || 58) / 100;
+  drawBackground(ctx, width, height);
+  ctx.globalCompositeOperation = previewControls.clamp?.checked ? "source-over" : "lighter";
+  const mode = previewControls.type?.value || "orb";
+  if (mode === "smoke") drawSmokePuff(ctx, width, height, roles, smokeAmount, intensity);
+  else if (mode === "sparks") drawSparksBurst(ctx, width, height, roles, sparkAmount, intensity);
+  else if (mode === "beam") drawBeam(ctx, width, height, roles, sparkAmount, intensity);
+  else if (mode === "explosion") drawExplosion(ctx, width, height, roles, smokeAmount, sparkAmount, intensity);
+  else if (mode === "ring") drawMagicRing(ctx, width, height, roles, sparkAmount, intensity);
+  else drawGlowOrb(ctx, width, height, roles, intensity);
+  ctx.globalCompositeOperation = "source-over";
   requestAnimationFrame(drawVfxPreview);
+}
+
+function updateVfxPreviewRoles() {
+  if (!els.roleList) return;
+  previewState.roles = previewRoles();
+  els.roleList.innerHTML = previewState.roles.map(role => `
+    <div class="role-item">
+      <div class="role-chip" style="background:${role.hex}; color:${role.hex}"></div>
+      <div><strong>${role.name}</strong><span>${role.hex} · ${role.note}</span></div>
+    </div>
+  `).join("");
+  updateReadabilityHint(Object.fromEntries(previewState.roles.map(role => [role.id, role.rgb])));
+}
+
+function initVfxPreview() {
+  if (!els.preview) return;
+  const ctx = els.preview.getContext("2d");
+  if (!ctx) {
+    els.rendererStatus.textContent = "Unavailable";
+    return;
+  }
+  previewState.ctx = ctx;
+  els.rendererStatus.textContent = "Canvas 2D";
+  Object.values(previewControls).forEach(control => {
+    if (control && control !== previewControls.hint) {
+      control.addEventListener("input", () => {
+        updateReadabilityHint(Object.fromEntries(previewState.roles.map(role => [role.id, role.rgb])));
+      });
+    }
+  });
+  if (!previewState.started) {
+    previewState.started = true;
+    requestAnimationFrame(drawVfxPreview);
+  }
 }
 
 initVfxPreview();
