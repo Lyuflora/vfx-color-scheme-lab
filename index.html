@@ -108,6 +108,36 @@
           <div class="swatch-strip" id="swatches" aria-label="Generated color palette"></div>
         </section>
 
+        <section class="preview-section" aria-label="VFX Preview Panel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Realtime WebGL Lookdev</p>
+              <h2>VFX Preview Panel / VFX 预览面板</h2>
+              <p>Use the current generated palette on common VFX roles: core energy, additive glow, rim light, volumetric smoke, sparks, and contact color.</p>
+            </div>
+            <div class="preview-status">
+              <span>Renderer</span>
+              <strong id="rendererStatus">WebGL</strong>
+            </div>
+          </div>
+          <div class="preview-grid">
+            <div class="vfx-canvas-shell">
+              <canvas id="vfxPreview" width="1120" height="560" aria-label="Realtime WebGL VFX preview"></canvas>
+              <div class="preview-overlay">
+                <span>Core</span>
+                <span>Glow</span>
+                <span>Rim</span>
+                <span>Smoke</span>
+                <span>Sparks</span>
+              </div>
+            </div>
+            <aside class="role-panel">
+              <h3>Palette Role Mapping</h3>
+              <div id="roleList" class="role-list"></div>
+            </aside>
+          </div>
+        </section>
+
         <section class="method-board" aria-label="Scheme method presets">
           <button class="method-tile is-active" data-scheme="complementary">
             <canvas width="160" height="160"></canvas>

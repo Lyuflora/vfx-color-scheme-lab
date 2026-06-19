@@ -80,7 +80,10 @@ const els = {
   random: document.querySelector("#randomColor"),
   apply: document.querySelector("#applyInput"),
   export: document.querySelector("#exportPalette"),
-  look: document.querySelector("#lookLabel")
+  look: document.querySelector("#lookLabel"),
+  preview: document.querySelector("#vfxPreview"),
+  rendererStatus: document.querySelector("#rendererStatus"),
+  roleList: document.querySelector("#roleList")
 };
 
 function clamp(n, min, max) {
@@ -297,6 +300,7 @@ function render() {
   drawMethodTiles();
   updateReadouts();
   updateSwatches();
+  updateVfxPreviewRoles();
 }
 
 function setHueFromEvent(event) {
@@ -379,4 +383,236 @@ document.querySelectorAll(".readouts button").forEach(button => {
   });
 });
 
+const previewState = {
+  gl: null,
+  program: null,
+  buffer: null,
+  uniforms: {},
+  roles: null,
+  started: false
+};
+
+function rgb01(rgb) {
+  return rgb.map(v => v / 255);
+}
+
+function mixRgb(a, b, t) {
+  return a.map((v, i) => Math.round(v + (b[i] - v) * t));
+}
+
+function previewRoles() {
+  const colors = palette();
+  const key = colors[0] || { rgb: hslToRgb(state.hue, state.sat, state.light), hex: rgbToHex(...hslToRgb(state.hue, state.sat, state.light)) };
+  const edge = colors[1] || key;
+  const accent = colors[2] || edge;
+  const smokeSource = colors[colors.length - 1] || key;
+  const coreRgb = mixRgb(key.rgb, [255, 255, 255], .28);
+  const smokeRgb = mixRgb(smokeSource.rgb, [68, 72, 82], .64);
+  return [
+    { id: "core", name: "Core Energy", note: "bright inner emission", rgb: coreRgb, hex: rgbToHex(...coreRgb) },
+    { id: "glow", name: "Additive Glow", note: "soft bloom body", rgb: key.rgb, hex: key.hex },
+    { id: "rim", name: "Rim Light", note: "edge contrast", rgb: edge.rgb, hex: edge.hex },
+    { id: "smoke", name: "Volume Smoke", note: "desaturated fade", rgb: smokeRgb, hex: rgbToHex(...smokeRgb) },
+    { id: "spark", name: "Sparks", note: "fast accent hits", rgb: accent.rgb, hex: accent.hex || rgbToHex(...accent.rgb) },
+    { id: "contact", name: "Contact Color", note: "ground response", rgb: mixRgb(edge.rgb, [255, 255, 255], .12), hex: rgbToHex(...mixRgb(edge.rgb, [255, 255, 255], .12)) }
+  ];
+}
+
+function compileShader(gl, type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    throw new Error(gl.getShaderInfoLog(shader));
+  }
+  return shader;
+}
+
+function createPreviewProgram(gl) {
+  const vertex = `
+    attribute vec2 a_position;
+    varying vec2 v_uv;
+    void main() {
+      v_uv = a_position * 0.5 + 0.5;
+      gl_Position = vec4(a_position, 0.0, 1.0);
+    }
+  `;
+  const fragment = `
+    precision highp float;
+    varying vec2 v_uv;
+    uniform vec2 u_resolution;
+    uniform float u_time;
+    uniform vec3 u_core;
+    uniform vec3 u_glow;
+    uniform vec3 u_rim;
+    uniform vec3 u_smoke;
+    uniform vec3 u_spark;
+    uniform vec3 u_contact;
+
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+
+    float sphereHit(vec3 ro, vec3 rd, vec3 center, float radius) {
+      vec3 oc = ro - center;
+      float b = dot(oc, rd);
+      float c = dot(oc, oc) - radius * radius;
+      float h = b * b - c;
+      if (h < 0.0) return -1.0;
+      return -b - sqrt(h);
+    }
+
+    float ring(vec2 uv, float radius, float width) {
+      return 1.0 - smoothstep(width, width + 0.015, abs(length(uv) - radius));
+    }
+
+    float beam(vec2 uv, float x, float width) {
+      return exp(-abs(uv.x - x) / width) * smoothstep(-0.75, 0.18, uv.y) * (1.0 - smoothstep(0.15, 0.78, uv.y));
+    }
+
+    void main() {
+      vec2 uv = (gl_FragCoord.xy * 2.0 - u_resolution.xy) / min(u_resolution.x, u_resolution.y);
+      vec2 suv = uv;
+      suv.x += sin(u_time * 0.22) * 0.04;
+      vec3 ro = vec3(0.0, 0.04, 3.1);
+      vec3 rd = normalize(vec3(suv * vec2(1.0, 0.86), -1.75));
+      vec3 color = vec3(0.012, 0.014, 0.02);
+
+      float floorLine = smoothstep(0.022, 0.0, abs(uv.y + 0.56));
+      float floorFade = smoothstep(1.28, 0.1, length(vec2(uv.x * 0.85, uv.y + 0.56)));
+      color += u_contact * floorLine * floorFade * 0.55;
+
+      float t = sphereHit(ro, rd, vec3(0.0, 0.0, 0.0), 0.72);
+      if (t > 0.0) {
+        vec3 p = ro + rd * t;
+        vec3 n = normalize(p);
+        float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 2.4);
+        float bands = 0.5 + 0.5 * sin((atan(n.z, n.x) + u_time * 0.85) * 7.0 + n.y * 9.0);
+        float pulse = 0.72 + 0.28 * sin(u_time * 2.2);
+        color += u_glow * (0.35 + bands * 0.22) * pulse;
+        color += u_core * pow(max(n.y * 0.5 + 0.5, 0.0), 2.2) * 0.85;
+        color += u_rim * fresnel * 1.85;
+      }
+
+      float halo = exp(-length(uv) * 2.6) * (0.54 + 0.46 * sin(u_time * 1.7));
+      color += u_glow * halo * 0.72;
+      color += u_rim * ring(vec2(uv.x * 0.92, uv.y + 0.03), 0.82 + sin(u_time * 0.65) * 0.03, 0.018) * 0.95;
+      color += u_core * beam(uv, sin(u_time * 0.6) * 0.07, 0.035) * 0.46;
+
+      float smoke = 0.0;
+      for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        vec2 center = vec2(sin(fi * 2.1 + u_time * 0.18) * 0.34, -0.36 + fi * 0.09 + sin(u_time * 0.2 + fi) * 0.025);
+        float blob = exp(-dot(uv - center, uv - center) * (2.0 + fi * 0.25));
+        smoke += blob * 0.16;
+      }
+      color = mix(color, u_smoke, clamp(smoke, 0.0, 0.58));
+
+      for (int i = 0; i < 28; i++) {
+        float fi = float(i);
+        float seed = hash(vec2(fi, fi * 3.17));
+        float a = seed * 6.28318 + u_time * (0.35 + hash(vec2(fi, 1.0)) * 0.9);
+        float r = 0.62 + hash(vec2(fi, 2.0)) * 0.85;
+        vec2 pos = vec2(cos(a) * r, sin(a * 1.2) * r * 0.48 + 0.02);
+        float spark = exp(-dot(uv - pos, uv - pos) * 920.0);
+        color += u_spark * spark * (0.7 + seed);
+      }
+
+      float vignette = smoothstep(1.55, 0.18, length(uv));
+      color *= vignette;
+      color += pow(max(color - 0.28, 0.0), vec3(1.25)) * 0.5;
+      gl_FragColor = vec4(pow(color, vec3(0.82)), 1.0);
+    }
+  `;
+  const program = gl.createProgram();
+  gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, vertex));
+  gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, fragment));
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(program));
+  }
+  return program;
+}
+
+function initVfxPreview() {
+  if (!els.preview) return;
+  const gl = els.preview.getContext("webgl", { antialias: true, alpha: false });
+  if (!gl) {
+    els.rendererStatus.textContent = "Unavailable";
+    els.preview.style.display = "none";
+    return;
+  }
+  try {
+    const program = createPreviewProgram(gl);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    previewState.gl = gl;
+    previewState.program = program;
+    previewState.buffer = buffer;
+    previewState.uniforms = {
+      position: gl.getAttribLocation(program, "a_position"),
+      resolution: gl.getUniformLocation(program, "u_resolution"),
+      time: gl.getUniformLocation(program, "u_time"),
+      core: gl.getUniformLocation(program, "u_core"),
+      glow: gl.getUniformLocation(program, "u_glow"),
+      rim: gl.getUniformLocation(program, "u_rim"),
+      smoke: gl.getUniformLocation(program, "u_smoke"),
+      spark: gl.getUniformLocation(program, "u_spark"),
+      contact: gl.getUniformLocation(program, "u_contact")
+    };
+    els.rendererStatus.textContent = "WebGL Live";
+    updateVfxPreviewRoles();
+    if (!previewState.started) {
+      previewState.started = true;
+      requestAnimationFrame(drawVfxPreview);
+    }
+  } catch (error) {
+    els.rendererStatus.textContent = "Shader Error";
+    console.error(error);
+  }
+}
+
+function updateVfxPreviewRoles() {
+  if (!els.roleList) return;
+  const roles = previewRoles();
+  previewState.roles = roles;
+  els.roleList.innerHTML = roles.map(role => `
+    <div class="role-item">
+      <div class="role-chip" style="background:${role.hex}; color:${role.hex}"></div>
+      <div><strong>${role.name}</strong><span>${role.hex} · ${role.note}</span></div>
+    </div>
+  `).join("");
+}
+
+function drawVfxPreview(time) {
+  const { gl, program, buffer, uniforms, roles } = previewState;
+  if (!gl || !program || !roles) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = els.preview.getBoundingClientRect();
+  const width = Math.max(1, Math.floor(rect.width * dpr));
+  const height = Math.max(1, Math.floor(rect.height * dpr));
+  if (els.preview.width !== width || els.preview.height !== height) {
+    els.preview.width = width;
+    els.preview.height = height;
+  }
+  gl.viewport(0, 0, width, height);
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.enableVertexAttribArray(uniforms.position);
+  gl.vertexAttribPointer(uniforms.position, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform2f(uniforms.resolution, width, height);
+  gl.uniform1f(uniforms.time, time * 0.001);
+  const roleById = Object.fromEntries(roles.map(role => [role.id, role]));
+  gl.uniform3fv(uniforms.core, rgb01(roleById.core.rgb));
+  gl.uniform3fv(uniforms.glow, rgb01(roleById.glow.rgb));
+  gl.uniform3fv(uniforms.rim, rgb01(roleById.rim.rgb));
+  gl.uniform3fv(uniforms.smoke, rgb01(roleById.smoke.rgb));
+  gl.uniform3fv(uniforms.spark, rgb01(roleById.spark.rgb));
+  gl.uniform3fv(uniforms.contact, rgb01(roleById.contact.rgb));
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  requestAnimationFrame(drawVfxPreview);
+}
+
+initVfxPreview();
 render();
