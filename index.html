@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>VFX Color Scheme Lab</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">VFX Reference Color Lab</p>
+            <h1>色彩方案生成器</h1>
+          </div>
+          <div class="shot-context">
+            <span>Lookdev</span>
+            <strong id="lookLabel">Energy / Magic / FX</strong>
+          </div>
+        </header>
+
+        <section class="tool-grid" aria-label="Color scheme workspace">
+          <article class="picker-panel">
+            <div class="panel-title">
+              <div>
+                <h2>颜色选择器</h2>
+                <p>点击并拖动色轮设定色相；下方调节色度、明度和色调倾向。</p>
+              </div>
+              <button class="icon-button" id="randomColor" aria-label="Random color" title="Random color">↻</button>
+            </div>
+
+            <div class="wheel-stage">
+              <canvas id="colorWheel" width="520" height="520" aria-label="Interactive color wheel"></canvas>
+              <canvas id="schemeOverlay" width="520" height="520" aria-hidden="true"></canvas>
+            </div>
+
+            <div class="controls">
+              <label>
+                <span>色度 Chroma</span>
+                <input id="satRange" type="range" min="5" max="100" value="78">
+              </label>
+              <label>
+                <span>明度 Value</span>
+                <input id="lightRange" type="range" min="12" max="88" value="56">
+              </label>
+              <label>
+                <span>方案 Method</span>
+                <select id="schemeSelect">
+                  <option value="complementary">互补色 Complementary</option>
+                  <option value="split">分裂互补 Split Complement</option>
+                  <option value="triadic">三色系 Triadic</option>
+                  <option value="tetradic">四色系 Tetradic</option>
+                  <option value="analogous">类似色 Analogous</option>
+                  <option value="neutral">中性色 Neutral</option>
+                  <option value="monochrome">单色调 Monochrome</option>
+                  <option value="shadows">阴影/高光 VFX Ramp</option>
+                </select>
+              </label>
+            </div>
+          </article>
+
+          <aside class="reference-panel">
+            <div class="color-card">
+              <div class="sample" id="mainSample"></div>
+              <div>
+                <p class="label">Selected Color</p>
+                <strong id="hexLabel">#D81746</strong>
+                <span id="rgbLabel">RGB 216, 23, 70</span>
+              </div>
+            </div>
+
+            <div class="search-box">
+              <label for="colorInput">输入 Hex、RGB、HSL 或 CMYK 搜索颜色</label>
+              <div class="input-row">
+                <input id="colorInput" type="text" value="#D81746" spellcheck="false">
+                <button id="applyInput">Apply</button>
+              </div>
+              <p id="inputHelp">Examples: #ff552e · rgb(210,42,80) · hsl(346,81%,47%) · cmyk(0,89,68,15)</p>
+            </div>
+
+            <div class="readouts" aria-label="Color model values">
+              <div><span>HEX</span><button id="hexValue">#D81746</button></div>
+              <div><span>RGB</span><button id="rgbValue">216, 23, 70</button></div>
+              <div><span>HSL</span><button id="hslValue">345, 81%, 47%</button></div>
+              <div><span>CMYK</span><button id="cmykValue">0, 89, 68, 15</button></div>
+            </div>
+
+            <div class="vfx-notes">
+              <h2>VFX Artist Notes</h2>
+              <dl>
+                <div><dt>色度</dt><dd>控制能量密度，适合火花、魔法核心、体积光边缘。</dd></div>
+                <div><dt>色彩</dt><dd>主色决定情绪与材质暗示，辅色负责读图层次。</dd></div>
+                <div><dt>色调</dt><dd>用冷暖偏移分离前景、背景、烟尘和高光。</dd></div>
+              </dl>
+            </div>
+          </aside>
+        </section>
+
+        <section class="palette-section">
+          <div class="section-head">
+            <div>
+              <h2 id="schemeTitle">互补色</h2>
+              <p id="schemeDescription">色轮上互相正对着的颜色被称为互补色。互补色具有很高的对比度，适合作为重点色或能量边缘。</p>
+            </div>
+            <button id="exportPalette">Copy Palette</button>
+          </div>
+          <div class="swatch-strip" id="swatches" aria-label="Generated color palette"></div>
+        </section>
+
+        <section class="method-board" aria-label="Scheme method presets">
+          <button class="method-tile is-active" data-scheme="complementary">
+            <canvas width="160" height="160"></canvas>
+            <strong>互补色</strong>
+            <span>Opposite hue contrast</span>
+          </button>
+          <button class="method-tile" data-scheme="triadic">
+            <canvas width="160" height="160"></canvas>
+            <strong>三色系</strong>
+            <span>Equal color distance</span>
+          </button>
+          <button class="method-tile" data-scheme="tetradic">
+            <canvas width="160" height="160"></canvas>
+            <strong>四色系</strong>
+            <span>Two paired complements</span>
+          </button>
+          <button class="method-tile" data-scheme="analogous">
+            <canvas width="160" height="160"></canvas>
+            <strong>类似色</strong>
+            <span>Adjacent hue family</span>
+          </button>
+          <button class="method-tile" data-scheme="neutral">
+            <canvas width="160" height="160"></canvas>
+            <strong>中性色</strong>
+            <span>Subtle nearby hues</span>
+          </button>
+          <button class="method-tile" data-scheme="split">
+            <canvas width="160" height="160"></canvas>
+            <strong>分裂互补</strong>
+            <span>Contrast with control</span>
+          </button>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

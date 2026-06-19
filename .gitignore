@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+vfx_emitter_test*.json
+vfx_emitter_test*_report.txt
+vfx_recolor*.py
