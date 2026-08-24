@@ -108,6 +108,111 @@
           <div class="swatch-strip" id="swatches" aria-label="Generated color palette"></div>
         </section>
 
+        <section class="extractor-section" id="reference-extractor" aria-label="Reference Color Bar Extractor">
+          <details class="extractor-foldout" open>
+            <summary class="extractor-summary">
+              <div>
+                <p class="eyebrow">Reference Image Analysis</p>
+                <h2>Reference Color Bar Extractor / 参考色条提取</h2>
+                <p>Sample an image into a proportional color strip for VFX palette and value-distribution studies.</p>
+              </div>
+              <div class="extractor-status">
+                <span>Source</span>
+                <strong id="extractorStatus">No image loaded</strong>
+              </div>
+            </summary>
+
+            <div class="extractor-content">
+              <div class="extractor-toolbar" aria-label="Reference image tools">
+                <label class="file-control">
+                  <span>Reference Image</span>
+                  <input id="referenceUpload" type="file" accept="image/*">
+                </label>
+                <button class="tool-button" id="pasteReference" type="button" title="Paste an image from the clipboard">Paste Image</button>
+                <button class="tool-button" id="screenEyedropper" type="button" title="Pick a color anywhere on screen">Eyedropper</button>
+                <label class="compact-control">
+                  <span>Auto Colors</span>
+                  <select id="autoExtractCount">
+                    <option value="5">5 colors</option>
+                    <option value="6" selected>6 colors</option>
+                    <option value="7">7 colors</option>
+                    <option value="8">8 colors</option>
+                  </select>
+                </label>
+                <button class="tool-button" id="autoExtract" type="button">Auto Extract</button>
+              </div>
+
+              <div class="extractor-grid">
+                <div class="reference-image-panel">
+                  <div class="reference-canvas-shell" id="referenceCanvasShell">
+                    <canvas id="referenceCanvas" width="1200" height="520" aria-label="Uploaded reference image. Click or drag to sample colors."></canvas>
+                    <div class="reference-empty" id="referenceEmpty">
+                      <strong>Upload a reference frame</strong>
+                      <span>PNG, JPG, WEBP, or other browser-supported image</span>
+                    </div>
+                    <div class="sample-marker" id="sampleMarker" hidden></div>
+                  </div>
+                  <div class="sample-feedback">
+                    <span>Click or drag across the image to sample a color path.</span>
+                    <strong id="sampleReadout">5 x 5 average sample</strong>
+                  </div>
+                </div>
+
+                <aside class="extractor-side" aria-label="Extracted color bar">
+                  <div class="bar-block">
+                    <div class="bar-heading">
+                      <div>
+                        <span>Active Bar Preview</span>
+                        <strong id="barSummary">0 colors · 0%</strong>
+                      </div>
+                      <button class="icon-tool" id="exportBarPng" type="button" title="Export color bar as PNG" aria-label="Export color bar as PNG">⇩</button>
+                    </div>
+                    <div class="color-bar" id="extractedColorBar" aria-label="Proportional extracted color bar">
+                      <span class="bar-empty">Sample colors to build the bar</span>
+                    </div>
+                    <div class="segment-editor" id="segmentEditor" hidden>
+                      <input class="segment-color-edit" id="segmentColorEdit" type="color" aria-label="Edit selected segment color">
+                      <input id="segmentHexEdit" type="text" spellcheck="false" aria-label="HEX for selected segment">
+                      <label>
+                        <span>Portion %</span>
+                        <input id="segmentPercentageEdit" type="number" min="0.5" max="100" step="0.5">
+                      </label>
+                      <button class="row-tool delete" id="deleteSelectedSegment" type="button" title="Delete selected segment" aria-label="Delete selected segment">×</button>
+                    </div>
+                  </div>
+
+                  <div class="extractor-actions" aria-label="Color bar actions">
+                    <button id="evenDistribute" type="button">Distribute Evenly</button>
+                    <button id="normalizeBar" type="button">Normalize 100%</button>
+                    <button id="sortPickOrder" type="button">Pick Order</button>
+                    <button id="sortBrightness" type="button">Brightness</button>
+                    <button id="copyHexList" type="button">Copy Hex List</button>
+                    <button id="clearPickedColors" type="button">Clear All</button>
+                    <button class="primary-action" id="useAsPalette" type="button">Use as Current Palette</button>
+                  </div>
+
+                  <div class="save-library-row">
+                    <input id="libraryBarName" type="text" maxlength="64" placeholder="Color bar name" aria-label="Color bar name">
+                    <button id="saveBarToLibrary" type="button">Save to Library</button>
+                    <a class="library-page-link" href="library.html">Open Library</a>
+                  </div>
+                </aside>
+              </div>
+
+              <div class="picked-colors-head">
+                <div>
+                  <h3>Picked Colors</h3>
+                  <p>Adjust each segment width; the remaining colors rebalance automatically.</p>
+                </div>
+                <strong id="pickedCount">0 / 12</strong>
+              </div>
+              <div class="picked-color-list" id="pickedColorList" aria-live="polite">
+                <div class="picked-empty">Your sampled colors will appear here.</div>
+              </div>
+            </div>
+          </details>
+        </section>
+
         <section class="preview-section" aria-label="VFX Preview Panel">
           <details class="preview-foldout" open>
             <summary class="preview-summary">

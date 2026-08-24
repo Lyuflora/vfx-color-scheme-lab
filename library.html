@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Color Bar Library | VFX Color Scheme Lab</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace library-page-workspace">
+        <header class="topbar library-page-header">
+          <div>
+            <p class="eyebrow">VFX Reference Color Lab</p>
+            <h1>Color Bar Library</h1>
+          </div>
+          <a class="page-nav-link" href="index.html#reference-extractor">← Color Lab</a>
+        </header>
+
+        <section class="library-section library-page-section" aria-label="Color Bar Library">
+          <div class="library-page-heading">
+            <div>
+              <h2>Saved Reference Looks</h2>
+              <p>Locally stored color proportions, source thumbnails, and reusable VFX palette studies.</p>
+            </div>
+            <div class="library-status">
+              <span>Saved Bars</span>
+              <strong id="libraryCount">0</strong>
+            </div>
+          </div>
+          <p class="library-feedback" id="libraryFeedback" aria-live="polite">Library ready</p>
+          <div class="library-grid library-page-grid" id="colorBarLibrary" aria-live="polite">
+            <div class="library-empty">Saved color bars will appear here.</div>
+          </div>
+        </section>
+      </section>
+    </main>
+    <script src="library.js"></script>
+  </body>
+</html>
